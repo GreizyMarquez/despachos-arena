@@ -112,6 +112,7 @@ label.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:
 .canal.c-Ripley{border-color:#7B5BA8;color:#5B3D86}
 .canal.c-Recojo{border-color:var(--warn);color:var(--warn)}
 .canal.c-Cambio{border-color:var(--accent);color:var(--accent)}
+.canal.c-MercadoLibre{border-color:#C9A800;color:#7A6500;background:#FFF6B8}
 .cm-est{font-size:13px;margin:0}
 .cm-est.ok{color:var(--ok);font-weight:650}
 .canal.c-Extra{border-color:var(--accent);color:var(--accent)}
@@ -351,7 +352,7 @@ const MKT=['Falabella','Ripley'];
 const esMkt=p=>MKT.includes(p.canal);
 const normDir=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(n|nro|num|numero)\s+(?=\d)/g,'').trim();
 function esDirAlmacen(dir){const a=S.almacen||{};const claves=String(a.claves||a.direccion||'').split(',').map(normDir).filter(k=>k.length>=4);const d=normDir(dir);return !!d&&claves.some(k=>d.includes(k))}
-function canalTag(p){return p.canal&&p.canal!=='VTEX'?`<span class="canal c-${esc(p.canal)}">${esc(p.canal)}</span>`:''}
+function canalTag(p){return p.canal&&p.canal!=='VTEX'?`<span class="canal c-${esc(p.canal.replace(/\s+/g,''))}">${esc(p.canal)}</span>`:''}
 function conDestino(p){
   if(!esMkt(p))return p;
   const pt=S.puntos[p.canal]||{};
@@ -676,7 +677,7 @@ function vOfi(){
   renderBar('');
   const t=S.ofiTab;
   const head=`<div class="row spread"><div><div class="eyebrow">Arena Perú · Ecommerce</div><h1>Control de despachos</h1></div>
-    <div class="row"><button class="btn ghost sm" data-act="bloquear">Bloquear</button><button class="btn" data-act="recojoAsk">${IC.truck}Nuevo recojo</button><button class="btn" data-act="cambioAsk">${IC.truck}Cambio de producto</button><button class="btn primary" data-act="importAsk" ${S.readOnly?'disabled':''}>${IC.up}Cargar Excel</button></div></div>
+    <div class="row"><button class="btn ghost sm" data-act="bloquear">Bloquear</button><button class="btn" data-act="recojoAsk">${IC.truck}Nuevo recojo</button><button class="btn" data-act="cambioAsk">${IC.truck}Cambio de producto</button><button class="btn" data-act="mlAsk">${IC.truck}Pedido Mercado Libre</button><button class="btn primary" data-act="importAsk" ${S.readOnly?'disabled':''}>${IC.up}Cargar Excel</button></div></div>
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="${t==='dia'}" data-act="ofiTab" data-t="dia">Día</button>
       <button role="tab" aria-selected="${t==='horas'}" data-act="ofiTab" data-t="horas">Horas</button>
@@ -987,6 +988,18 @@ function renderSheet(){
       <label class="row" style="font-weight:650"><input id="rc-prio" type="checkbox" style="width:20px;height:20px"> ★ Con prioridad</label>
       <div class="acts2"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn primary" type="submit">Crear recojo</button></div>
     </form>`}
+  else if(s.k==='ml'){h=`<div><div class="eyebrow">Entrega directa al cliente</div><h2>Nuevo pedido de Mercado Libre</h2></div>
+    <form class="list" data-form="ml" style="gap:10px">
+      <label class="fld"><span>N° de venta de Mercado Libre</span><input id="ml-ped" class="input" required maxlength="40" autocomplete="off" inputmode="numeric" placeholder="Ej.: 2000012345678901"></label>
+      <div class="row"><label class="fld grow"><span>Nombre del cliente</span><input id="ml-cli" class="input" required maxlength="80"></label><label class="fld grow"><span>Teléfono</span><input id="ml-tel" class="input" inputmode="tel" maxlength="20"></label></div>
+      <label class="fld"><span>Dirección</span><input id="ml-dir" class="input" required maxlength="160" placeholder="Calle, número, dpto."></label>
+      <div class="row"><label class="fld grow"><span>Distrito</span><input id="ml-dis" class="input" required maxlength="60"></label><label class="fld grow"><span>Referencia</span><input id="ml-ref" class="input" maxlength="120"></label></div>
+      <div class="row"><label class="fld grow" style="flex:3"><span>Producto(s)</span><input id="ml-que" class="input" required maxlength="160" placeholder="Ej.: Lentes de natación, talla L"></label><label class="fld grow"><span>Cant.</span><input id="ml-cant" class="input" type="number" min="1" max="20" value="1" inputmode="numeric"></label></div>
+      <div class="row"><label class="fld grow"><span>Fecha de entrega</span><input id="ml-fec" class="input" type="date" min="${hoy()}" value="${hoy()}"></label><label class="fld grow"><span>Entregar desde</span><input id="ml-desde" class="input" type="time"></label><label class="fld grow"><span>hasta</span><input id="ml-hasta" class="input" type="time"></label></div>
+      <label class="fld"><span>Nota para el motorizado (opcional)</span><input id="ml-nota" class="input" maxlength="160"></label>
+      <label class="row" style="font-weight:650"><input id="ml-prio" type="checkbox" style="width:20px;height:20px"> ★ Con prioridad</label>
+      <div class="acts2"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn primary" type="submit">Crear pedido</button></div>
+    </form>`}
   else if(s.k==='cambio'){h=`<div><div class="eyebrow">Sale de almacén como un pedido más</div><h2>Nuevo cambio de producto</h2></div>
     <form class="list" data-form="cambio" style="gap:10px">
       <div class="row"><label class="fld grow"><span>N° de pedido original</span><input id="cm-ped" class="input" required maxlength="40" autocomplete="off" placeholder="Ej.: 1621630576894-01"></label><button class="btn" type="button" data-act="cambioBuscar" style="align-self:flex-end">Buscar</button></div>
@@ -1224,7 +1237,7 @@ async function descargarExcel(){
   const motos=Object.values(R.porMoto);
   const tot=[['Pedidos cargados ese día',R.cargados.length],['Pedidos que se llevó el motorizado',R.llevados.length],['Entregados',R.entregas.length],['No entregados (reprogramados)',R.noEnt.length],['Pendientes al cierre del día',R.pendientes.length],['Horas en ruta (suma de motorizados)',hmm(motos.reduce((s,m)=>s+(m.min||0),0))||'0:00']];
   const porCanal=c=>[R.llevados.filter(x=>(x.p.canal||'VTEX')===c).length,R.entregas.filter(x=>(x.p.canal||'VTEX')===c).length];
-  for(const c of ['VTEX',...MKT]){const [l,e]=porCanal(c);if(l||e)tot.push([`${c}: llevados / entregados`,`${l} / ${e}`])}
+  for(const c of ['VTEX',...MKT,'Mercado Libre']){const [l,e]=porCanal(c);if(l||e)tot.push([`${c}: llevados / entregados`,`${l} / ${e}`])}
   let r=4;ws.getCell('A'+r).value='TOTALES DEL DÍA';ws.getCell('A'+r).font={bold:true,name:'Arial',color:{argb:AZUL}};r++;
   for(const [l,v] of tot){ws.getCell('A'+r).value=l;ws.getCell('B'+r).value=v;ws.getCell('A'+r).font={name:'Arial',size:10};ws.getCell('B'+r).font={bold:true,name:'Arial',size:11};ws.getCell('B'+r).alignment={horizontal:'right'};r++}
   r++;ws.getCell('A'+r).value='JORNADA POR MOTORIZADO';ws.getCell('A'+r).font={bold:true,name:'Arial',color:{argb:AZUL}};r++;
@@ -1464,6 +1477,7 @@ document.addEventListener('click',async ev=>{
     case 'camCerrar':cerrarCamara();break;
     case 'recojoAsk':openSheet({k:'recojo'});break;
     case 'cambioAsk':openSheet({k:'cambio'});break;
+    case 'mlAsk':openSheet({k:'ml'});break;
     case 'cambioBuscar':buscarPedidoCambio();break;
     case 'extraAsk':openSheet({k:'extra'});break;
     case 'deshacerAsk':openSheet({k:'deshacer',id});break;
@@ -1576,6 +1590,16 @@ document.addEventListener('submit',async ev=>{
     if(datos.horaDesde&&datos.horaHasta&&datos.horaDesde>datos.horaHasta){toast('La hora “hasta” debe ser después de “desde”');return}
     S.db.doc('pedidos/'+id).set(datos).catch(e=>toast(errMsg(e)));S._A=new Map(S._A||[]);S._A.set(id,datos);mezclar();
     closeSheet();toast('Recojo creado para el '+fechaCorta(fec));return}
+  if(f.dataset.form==='ml'){ev.preventDefault();const g=k=>document.getElementById('ml-'+k).value.trim();
+    const num=g('ped'),fec=g('fec')||hoy(),t=nowISO(),id=idDe('MER-'+num);
+    if(S.pedidos.has(id)||(S._A&&S._A.has(id))){toast('Ese pedido de Mercado Libre ya está cargado');return}
+    const cant=Math.max(1,Math.min(20,parseInt(g('cant'),10)||1));
+    const datos={id,canal:'Mercado Libre',order:num,cliente:g('cli'),receptor:'',telefono:g('tel'),direccion:g('dir'),complemento:'',referencia:g('ref'),distrito:g('dis'),ciudad:'Lima',
+      items:[{n:g('que'),q:cant}],unidades:cant,total:0,fechaPedido:fec,fechaLimite:'',fechaCarga:fec,fechaPlan:fec,estado:'pendiente',intentos:0,motorizado:'',salida:0,recogidoAt:'',entregadoAt:'',motivo:'',
+      prioridad:document.getElementById('ml-prio').checked,horaDesde:g('desde'),horaHasta:g('hasta'),nota:g('nota'),historial:[{t,tipo:'carga'}],cargadoAt:t,actualizado:t};
+    if(datos.horaDesde&&datos.horaHasta&&datos.horaDesde>datos.horaHasta){toast('La hora “hasta” debe ser después de “desde”');return}
+    S.db.doc('pedidos/'+id).set(datos).catch(e=>toast(errMsg(e)));S._A=new Map(S._A||[]);S._A.set(id,datos);mezclar();
+    closeSheet();toast('Pedido de Mercado Libre creado para el '+fechaCorta(fec));return}
   if(f.dataset.form==='cambio'){ev.preventDefault();const g=k=>document.getElementById('cm-'+k).value.trim();
     const fec=g('fec')||hoy(),t=nowISO(),id=idDe('CAM-'+Date.now().toString(36).toUpperCase());
     const cant=Math.max(1,Math.min(20,parseInt(g('cant'),10)||1));
