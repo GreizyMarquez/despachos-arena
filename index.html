@@ -120,6 +120,11 @@ label.fld{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:
 .card.is-prio{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad) inset}
 .star{border:0;background:none;padding:0 2px;font-size:18px;line-height:1;color:var(--line);cursor:pointer}
 .star.on{color:var(--warn)}
+.busq{display:flex;gap:8px;align-items:center}
+.busq input{font-size:16px;min-height:48px;padding-left:40px;background-position:12px center;background-repeat:no-repeat}
+.busq .ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--muted);pointer-events:none}
+.tl{display:flex;flex-direction:column;gap:4px;font-size:13.5px;border-left:2px solid var(--line);padding-left:12px;margin-left:4px}
+.tl b{font-weight:650}
 .cam{position:fixed;inset:0;z-index:80;background:#000;display:flex;flex-direction:column}
 .cam video{flex:1;min-height:0;width:100%;object-fit:cover;background:#000}
 .cam-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px calc(18px + env(safe-area-inset-bottom,0px));background:#000}
@@ -678,16 +683,71 @@ function vOfi(){
   const t=S.ofiTab;
   const head=`<div class="row spread"><div><div class="eyebrow">Arena Perú · Ecommerce</div><h1>Control de despachos</h1></div>
     <div class="row"><button class="btn ghost sm" data-act="bloquear">Bloquear</button><button class="btn" data-act="recojoAsk">${IC.truck}Nuevo recojo</button><button class="btn" data-act="cambioAsk">${IC.truck}Cambio de producto</button><button class="btn" data-act="mlAsk">${IC.truck}Pedido Mercado Libre</button><button class="btn primary" data-act="importAsk" ${S.readOnly?'disabled':''}>${IC.up}Cargar Excel</button></div></div>
+    <form class="busq" data-form="buscar" role="search"><div style="position:relative;flex:1;min-width:0"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="f-buscar" class="input" type="search" inputmode="search" autocomplete="off" placeholder="Buscar por número de pedido o nombre del cliente" value="${esc(S.bq||'')}" data-act="buscar" aria-label="Buscar pedido"></div><button class="btn primary" type="submit">Buscar</button></form>
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="${t==='dia'}" data-act="ofiTab" data-t="dia">Día</button>
       <button role="tab" aria-selected="${t==='horas'}" data-act="ofiTab" data-t="horas">Horas</button>
       <button role="tab" aria-selected="${t==='dash'}" data-act="ofiTab" data-t="dash">Dashboard</button>
       <button role="tab" aria-selected="${t==='motos'}" data-act="ofiTab" data-t="motos">Ajustes${MKT.some(c=>!(S.puntos[c]&&S.puntos[c].direccion))?' <span class="count" style="background:var(--warn-soft);color:var(--warn)">!</span>':''}</button>
     </div>`;
+  if(t==='buscar')return head+vBuscar();
   if(t==='motos')return head+vMotos();
   if(t==='dash')return head+vDash();
   if(t==='horas')return head+vHoras();
   return head+vDia();
+}
+/* ---------- Buscar pedido (en toda la base, no solo el día) ---------- */
+function coincideLocal(p,q){const n=x=>String(x||'').toLowerCase();return [p.order,p.cliente,p.receptor,p.telefono,p.telefonoCliente].some(v=>n(v).includes(q))}
+async function buscar(qRaw){
+  const q=String(qRaw||'').trim();S.bq=q;
+  if(q.length<3){S.bres=null;render();return}
+  const tok=(S._btok=(S._btok||0)+1);
+  S.bres={q,loading:true,ids:[]};render();
+  const ids=new Set([...S.pedidos.values()].filter(p=>coincideLocal(p,q.toLowerCase())).map(p=>p.id));
+  const found=new Map();
+  const cap=t=>t.toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+  const consultas=[['order',q]];
+  if(!/^\d/.test(q))consultas.push(['cliente',cap(q)],['cliente',q]);
+  else if(!q.includes('-'))consultas.push(['order',q+'-']);
+  try{
+    for(const [campo,val] of consultas){
+      const snap=await S.db.collection('pedidos').where(campo,'>=',val).where(campo,'<=',val+'\uf8ff').limit(25).get();
+      snap.docs.forEach(d=>found.set(d.id,{...d.data(),id:d.id}));
+    }
+  }catch(e){if(tok===S._btok){S.bres={q,loading:false,ids:[...ids],error:errMsg(e)};render()}return}
+  if(tok!==S._btok)return;
+  S._busq=new Map([...(S._busq||[]),...found]);mezclar();
+  found.forEach((v,k)=>ids.add(k));
+  S.bres={q,loading:false,ids:[...ids]};render();
+}
+function lineaTiempo(p){
+  const L=[],f=t=>fechaCorta(dLocal(t)).slice(0,5)+' '+hLocal(t);
+  for(const e of p.historial||[]){
+    if(e.tipo==='carga')L.push(`Cargado el <b>${fechaCorta(p.fechaCarga||dLocal(e.t))}</b>`);
+    else if(e.tipo==='recojo')L.push(`Salió con <b>${esc(e.m||'motorizado')}</b> · ${f(e.t)}${e.salida?' · salida '+e.salida:''}`);
+    else if(e.tipo==='entrega')L.push(`<span style="color:var(--ok)"><b>${esExtra(p)?'Terminado':esRec(p)?'Recogido':'Entregado'}</b> · ${f(e.t)}${p.foto?' · con foto':''}${e.obs?' · '+esc(e.obs):''}</span>`);
+    else if(e.tipo==='no_entrega')L.push(`<span style="color:var(--bad)"><b>No entregado</b> · ${f(e.t)} · ${esc(e.motivo||'')}${e.para?' · reprogramado para el '+fechaCorta(e.para):''}</span>`);
+    else if(e.tipo==='deshecho')L.push(`<span class="muted">Se deshizo una marca por error · ${f(e.t)}</span>`);
+    else if(e.tipo==='devuelto')L.push(`Devuelto a almacén · ${f(e.t)}`);
+    else if(e.tipo==='reabrir')L.push(`Reabierto desde oficina · ${f(e.t)}`);
+  }
+  if(p.estado==='pendiente')L.push(`<span class="muted">Ahora: por recoger${p.fechaPlan&&p.fechaPlan>hoy()?' · programado para el '+fechaCorta(p.fechaPlan):''}</span>`);
+  if(p.estado==='en_ruta')L.push(`<span style="color:var(--accent)">Ahora: en ruta con <b>${esc(p.motorizado||'')}</b></span>`);
+  return L;
+}
+function vBuscar(){
+  const r=S.bres;
+  const cerrar=`<button class="btn ghost sm" data-act="buscarCerrar">✕ Cerrar búsqueda</button>`;
+  if(!r)return `<div class="row spread"><span class="muted">Escribe al menos 3 caracteres del número de pedido o del nombre.</span>${cerrar}</div>`;
+  const ps=r.ids.map(id=>S.pedidos.get(id)).filter(Boolean).sort((a,b)=>(b.actualizado||'')<(a.actualizado||'')?-1:1);
+  const head=`<div class="row spread"><div><div class="eyebrow">Resultados para “${esc(r.q)}”</div><b>${r.loading?'Buscando en toda la base…':ps.length+' pedido'+(ps.length!==1?'s':'')}</b></div>${cerrar}</div>`;
+  if(r.error)return head+`<div class="note bad">${esc(r.error)}</div>`;
+  if(!ps.length&&!r.loading)return head+`<div class="empty"><h3>No encontré ese pedido</h3><p>Revisa el número. Para pedidos de VTEX puedes escribir solo el inicio, por ejemplo 1680420593850.</p></div>`;
+  return head+`<div class="list">${ps.map(p=>{const [t,c]=etiquetaEstado(p);return `<div class="card ${p.prioridad&&p.estado!=='entregado'?'is-prio':''}">
+    <div class="card-head"><div class="grow"><div class="ord">${canalTag(p)} ${esc(p.order)}</div><div class="who">${esc(p.cliente||p.receptor||'')}</div><div class="addr"><span class="dist">${esc(p.distrito||'')}</span>${p.direccion?' · '+esc(p.direccion):''}</div></div><span class="pill ${c}" style="font-size:13px">${t}</span></div>
+    <div class="tl">${lineaTiempo(p).map(x=>`<div>${x}</div>`).join('')}</div>
+    <div class="row" style="gap:8px">${p.foto?`<button class="btn sm" data-act="verFoto" data-id="${esc(p.id)}">${IC.cam}Ver foto</button>`:''}<button class="btn ghost sm" data-act="detalle" data-id="${esc(p.id)}">Detalle</button></div>
+  </div>`}).join('')}</div>`;
 }
 function vDia(){
   const D=S.fecha,R=resumenDia(D),esHoy=D===hoy();
@@ -1434,7 +1494,7 @@ async function hacer(fn){if(S.busy)return;S.busy=true;renderSheet();try{await fn
 document.addEventListener('click',async ev=>{
   const el=ev.target.closest('[data-act]');if(!el)return;
   const a=el.dataset.act,id=el.dataset.id||(S.sheet&&S.sheet.id)||'',p=id?S.pedidos.get(id):null;
-  if(['fecha','q','pinIn','foto','file','impIni','impFin','impDesp','impCancel','impSel'].includes(a))return;
+  if(['fecha','q','buscar','pinIn','foto','file','impIni','impFin','impDesp','impCancel','impSel'].includes(a))return;
   if(a==='scrim'&&S.sheet&&S.sheet.k==='mapa'&&ev.target.closest('a')){setTimeout(closeSheet,400);return}
   if(a==='scrim'){if(ev.target===el&&!S.busy&&!(S.sheet&&S.sheet.k==='aviso'))closeSheet();return}
   if(el.tagName==='A')return;
@@ -1448,6 +1508,7 @@ document.addEventListener('click',async ev=>{
     case 'mqTab':S.motoTab=el.dataset.t;render();window.scrollTo(0,0);break;
     case 'motoTab':S.mq='';S.motoTab=el.dataset.t;if(S.motoTab==='horas'){if(!S.miSemFin)S.miSemFin=finSemanaActual();ensureHist(diffDays(addDays(S.miSemFin,-7),hoy())+1)}render();window.scrollTo(0,0);break;
     case 'miSem':S.miSemFin=addDays(S.miSemFin||finSemanaActual(),+el.dataset.d);ensureHist(diffDays(addDays(S.miSemFin,-7),hoy())+1);render();break;
+    case 'buscarCerrar':S.bq='';S.bres=null;S.ofiTab=S._tabAntes||'dia';render();break;
     case 'ofiTab':S.ofiTab=el.dataset.t;if(S.ofiTab==='horas'){if(!S.semFin)S.semFin=semanaPorDefecto();ensureHist(diffDays(addDays(S.semFin,-7),hoy())+1)}if(S.ofiTab==='dash')ensureHist(S.rango+1);render();break;
     case 'toggle':if(S.readOnly){toast('Solo lectura: pide acceso de Editor');break}{const add=!S.sel.has(id);add?S.sel.add(id):S.sel.delete(id);if(add&&S.mq){S.mq='';const pp=S.pedidos.get(id);toast('Marcado: '+((pp&&(pp.receptor||pp.cliente))||'pedido'))}}render();break;
     case 'selAll':{const rec=porRecoger().filter(p=>!S.mq||coincideMoto(p,S.mq));const todos=rec.length>0&&rec.every(p=>S.sel.has(p.id));rec.forEach(p=>todos?S.sel.delete(p.id):S.sel.add(p.id));render();break}
@@ -1530,6 +1591,7 @@ document.addEventListener('click',async ev=>{
 });
 document.addEventListener('keydown',ev=>{if((ev.key===' '||ev.key==='Enter')&&ev.target.dataset&&ev.target.dataset.act==='toggle'){ev.preventDefault();ev.target.click()}if(ev.key==='Escape'&&_cam){cerrarCamara();return}if(ev.key==='Escape'&&S.sheet&&!S.busy)closeSheet()});
 document.addEventListener('input',ev=>{const a=ev.target.dataset&&ev.target.dataset.act;
+  if(a==='buscar'){const v=ev.target.value;clearTimeout(S._bt);if(v.trim().length<3&&S.ofiTab==='buscar'){S.bq=v;S.bres=null;render();return}if(v.trim().length>=3)S._bt=setTimeout(()=>{if(S.ofiTab!=='buscar')S._tabAntes=S.ofiTab;S.ofiTab='buscar';buscar(v)},450);return}
   if(ev.target.id==='f-obs'&&S.sheet&&S.sheet.k==='ent'){S.sheet.obs=ev.target.value;clearTimeout(S._pt);S._pt=setTimeout(guardarPendiente,400)}
   if(a==='pinIn'){const el=ev.target;el.value=el.value.replace(/\D/g,'').slice(-1);const i=+el.dataset.i;if(el.value&&i<3)document.getElementById('pin'+(i+1)).focus();if(el.value&&i===3)el.form.requestSubmit();return}if(a==='q'){S.q=ev.target.value;clearTimeout(S._qt);S._qt=setTimeout(render,180)}if(a==='mq'){S.mq=ev.target.value;clearTimeout(S._qt);S._qt=setTimeout(render,180)}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target&&ev.target.id==='m-q'){ev.preventDefault();ev.target.blur()}});
@@ -1548,6 +1610,7 @@ document.addEventListener('change',async ev=>{
 });
 document.addEventListener('submit',async ev=>{
   const f=ev.target;
+  if(f.dataset.form==='buscar'){ev.preventDefault();const v=document.getElementById('f-buscar').value;if(S.ofiTab!=='buscar')S._tabAntes=S.ofiTab;S.ofiTab='buscar';clearTimeout(S._bt);buscar(v);return}
   if(f.dataset.form==='pin'){ev.preventDefault();
     const pin=[0,1,2,3].map(i=>document.getElementById('pin'+i).value).join('');
     if(!/^\d{4}$/.test(pin)){toast('Escribe los 4 dígitos');return}
@@ -1661,7 +1724,7 @@ document.addEventListener('change',ev=>{
 });
 function mezclarYRetomar(){mezclar();if(!S._retomado&&S.cfgLoaded&&S.me&&S.motos.includes(S.me))retomarPendiente()}
 function mezclar(){
-  const m=new Map();for(const [k,v] of (S._B||[]))m.set(k,conDestino(v));for(const [k,v] of (S._A||[]))m.set(k,conDestino(v));
+  const m=new Map();for(const [k,v] of (S._busq||[]))m.set(k,conDestino(v));for(const [k,v] of (S._B||[]))m.set(k,conDestino(v));for(const [k,v] of (S._A||[]))m.set(k,conDestino(v));
   S.pedidos=m;render();if(S.sheet&&S.sheet.k==='detalle')renderSheet();
 }
 function suscribirHist(){
